@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вагон-городок — Карта и места</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Inter', -apple-system, sans-serif; background: #f2f2f7; margin: 0; padding: 20px; color: #1c1c1e; }
+        h1 { text-align: center; margin: 0 0 8px 0; font-size: 26px; font-weight: 800; }
+        .subtitle { text-align: center; color: #8e8e93; margin-bottom: 24px; font-size: 15px; }
+        .loading-screen { text-align: center; padding: 50px; font-size: 18px; color: #8e8e93; }
+        
+        /* Стили для экрана входа */
+        #authScreen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; }
+        #authScreen h1 { margin-bottom: 10px; }
+        #authScreen p { color: #8e8e93; margin-bottom: 20px; }
+        .auth-input { padding: 14px; border: 1.5px solid #e5e5ea; border-radius: 12px; font-size: 16px; width: 100%; max-width: 300px; outline: none; margin-bottom: 15px; text-align: center; }
+        .auth-input:focus { border-color: #007aff; }
+        .auth-btn { padding: 14px 24px; background: #007aff; color: white; border: none; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; width: 100%; max-width: 300px; }
+        .auth-btn:hover { opacity: 0.9; }
+        .auth-error { color: #ff3b30; font-size: 14px; margin-top: 12px; display: none; }
+
+        .summary-panel { display: flex; justify-content: space-between; align-items: stretch; background: #fff; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.04); max-width: 1200px; margin: 0 auto 24px auto; padding: 12px 16px; gap: 16px; flex-wrap: wrap; position: relative; z-index: 10; }
+        .search-panel { flex: 0 0 auto; min-width: 220px; display: flex; flex-direction: column; justify-content: center; border-right: 1px solid #e5e5ea; padding-right: 16px; gap: 8px; }
+        .search-group { display: flex; flex-direction: column; position: relative; }
+        .search-title { font-size: 11px; color: #8e8e93; text-transform: uppercase; font-weight: 600; margin-bottom: 4px; }
+        .search-input-group { display: flex; gap: 6px; align-items: center; }
+        .search-input-group input { width: 130px; padding: 8px 10px; border: 1.5px solid #e5e5ea; border-radius: 8px; font-size: 13px; }
+        .search-input-group button { padding: 8px 12px; background: #007aff; color: white; border: none; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; }
+        .last-edit { font-size: 11px; color: #8e8e93; text-align: center; margin-top: 4px; }
+        .suggestions-dropdown { position: absolute; top: 100%; left: 0; width: 200px; background: #fff; border: 1px solid #e5e5ea; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.15); z-index: 200; max-height: 200px; overflow-y: auto; margin-top: 2px; display: none; }
+        .suggestions-dropdown.active { display: block; }
+        .suggestion-item { padding: 8px 12px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #f2f2f7; }
+        .suggestion-item:hover { background: #f2f2f7; }
+        .summary { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 17px; font-weight: 600; gap: 4px; }
+        .summary .free { color: #34c759; }
+        .summary .busy { color: #ff3b30; }
+        .upcoming-info { font-size: 13px; color: #8e8e93; background: rgba(0,122,255,0.08); padding: 4px 12px; border-radius: 10px; display: flex; gap: 6px; }
+        .upcoming-info strong { color: #007aff; }
+        .upcoming-info .count-badge { background: #007aff; color: white; padding: 1px 6px; border-radius: 8px; font-size: 11px; font-weight: 700; }
+        .upcoming-empty { font-size: 12px; color: #8e8e93; font-style: italic; }
+        .lower-beds-panel { flex: 1; min-width: 260px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .lower-beds-title { font-size: 11px; color: #8e8e93; text-transform: uppercase; font-weight: 600; margin-bottom: 6px; }
+        .lower-beds-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+        .lower-bed-item { display: inline-flex; align-items: center; background: #e8f9ed; border: 1px solid rgba(52,199,89,0.3); border-radius: 10px; padding: 4px 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .lower-bed-item:hover { background: #d4f5e0; }
+        .lower-bed-item .wagon-number { color: #34c759; margin-right: 4px; }
+        .lower-bed-item .count { background: #34c759; color: white; border-radius: 8px; padding: 1px 5px; font-size: 10px; font-weight: 700; }
+        .lower-beds-empty { font-size: 13px; color: #8e8e93; font-style: italic; }
+        .map-container { max-width: 1200px; margin: 0 auto; background: #fff; border-radius: 20px; box-shadow: 0 4px 24px rgba(0,0,0,0.04); padding: 20px; overflow-x: auto; position: relative; z-index: 1; }
+        .map-grid { display: grid; grid-template-columns: repeat(15, 1fr); gap: 8px; min-width: 900px; grid-template-rows: auto 0 auto 16px auto 0 auto 16px auto; }
+        .wagon-card { border-radius: 12px; padding: 10px 6px; text-align: center; border: 1px solid rgba(0,0,0,0.08); cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+        .wagon-card:hover { transform: scale(1.02); }
+        .wagon-card.living.free { background: #e8f9ed; border-color: rgba(52,199,89,0.3); }
+        .wagon-card.living.warning { background: #fff9e6; border-color: rgba(255,204,0,0.4); }
+        .wagon-card.living.busy { background: #ffeaea; border-color: rgba(255,59,48,0.3); }
+        .wagon-card.non-living { background: #e5e5ea; color: #8e8e93; cursor: default; }
+        .wagon-card.non-living:hover { transform: none; }
+        .wagon-card.new-building { background: #f2f2f7; color: #8e8e93; border: 1.5px dashed #c7c7cc; cursor: default; }
+        .wagon-name { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+        .wagon-info { font-size: 11px; color: #8e8e93; }
+        .wagon-info .busy-count { color: #ff3b30; font-weight: 600; }
+        .wagon-residents { text-align: left; font-size: 10px; margin-top: 6px; border-top: 1px solid rgba(0,0,0,0.05); padding-top: 6px; max-height: 60px; overflow-y: auto; }
+        .resident-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #3a3a3c; }
+        .resident-item .bed-tag { font-weight: 600; color: #ff3b30; }
+        .resident-item .until { color: #8e8e93; font-size: 9px; }
+        .more-residents { font-size: 9px; color: #8e8e93; font-style: italic; }
+        #wagonDetail { display: none; max-width: 900px; margin: 0 auto; position: relative; z-index: 5; }
+        .back-btn { background: #fff; color: #007aff; border: none; padding: 12px 20px; border-radius: 12px; cursor: pointer; font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+        .wagon-detail-header { background: #fff; border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+        .wagon-detail-header h2 { margin: 0; font-size: 22px; font-weight: 800; }
+        .wagon-detail-header .stats { color: #8e8e93; font-size: 15px; margin-top: 6px; }
+        .beds-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        @media (max-width: 700px) { .beds-grid { grid-template-columns: repeat(2, 1fr); } }
+        .bed { background: #fff; border-radius: 14px; padding: 14px; border: 1px solid rgba(0,0,0,0.08); display: flex; flex-direction: column; min-height: 140px; }
+        .bed.free { background: #e8f9ed; border-color: rgba(52,199,89,0.3); }
+        .bed.busy { background: #ffeaea; border-color: rgba(255,59,48,0.3); }
+        .bed-header { display: flex; justify-content: space-between; margin-bottom: 8px; }
+        .bed-title { font-weight: 700; font-size: 14px; }
+        .bed-tier { font-size: 11px; padding: 3px 8px; border-radius: 8px; background: rgba(0,0,0,0.05); color: #8e8e93; }
+        .bed-tier.lower { background: #e3f0ff; color: #007aff; }
+        .bed-tier.upper { background: #fff0d9; color: #ff9500; }
+        .bed-status { font-size: 13px; font-weight: 700; }
+        .bed.free .bed-status { color: #34c759; }
+        .bed.busy .bed-status { color: #ff3b30; }
+        .bed-who { font-size: 13px; color: #3a3a3c; }
+        .bed-buttons { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 12px; }
+        .bed button { padding: 10px; border: none; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px; }
+        .bed.free button { background: #34c759; color: white; }
+        .bed.busy button.btn-checkout { background: #ff3b30; color: white; }
+        .bed button.btn-extend { background: #ff9500; color: white; }
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.3); backdrop-filter: blur(10px); z-index: 1000; justify-content: center; align-items: center; padding: 20px; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: #fff; border-radius: 20px; padding: 28px; width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto; }
+        .modal h3 { margin: 0 0 20px 0; font-size: 20px; font-weight: 800; }
+        .modal label { display: block; font-size: 14px; color: #8e8e93; margin-bottom: 6px; margin-top: 16px; }
+        .modal input { width: 100%; padding: 14px; border: 1.5px solid #e5e5ea; border-radius: 12px; font-size: 16px; }
+        .modal-actions { display: flex; gap: 12px; margin-top: 24px; }
+        .modal-actions button { flex: 1; padding: 14px; border: none; border-radius: 12px; cursor: pointer; font-weight: 600; font-size: 16px; }
+        .btn-cancel { background: #e5e5ea; color: #007aff; }
+        .btn-save { background: #007aff; color: white; }
+        .btn-danger { background: #ff3b30; color: white; }
+        .btn-extend { background: #ff9500; color: white; }
+        .search-results-list { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; margin-bottom: 16px; }
+        .search-result-item { display: flex; justify-content: space-between; align-items: center; background: #f8f8fa; border: 1px solid #e5e5ea; border-radius: 12px; padding: 12px; }
+        .search-result-name { font-weight: 600; font-size: 15px; }
+        .search-result-details { font-size: 12px; color: #8e8e93; }
+        .btn-search-checkout { background: #ff3b30; color: white; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .search-empty { text-align: center; font-size: 15px; color: #8e8e93; padding: 20px 0; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <!-- ЭКРАН ВХОДА (ПАРОЛЬ) -->
+    <div id="authScreen">
+        <h1>🏠 Вагон-городок</h1>
+        <p>Введите пароль для доступа к системе</p>
+        <input type="password" id="authPass" class="auth-input" placeholder="Пароль">
+        <button onclick="checkAuth()" class="auth-btn">Войти</button>
+        <p id="authError" class="auth-error">Неверный пароль!</p>
+    </div>
+
+    <div id="loadingScreen" class="loading-screen" style="display: none;">
+        <h1>🏠 Вагон-городок</h1>
+        <p>Загрузка данных из базы...</p>
+    </div>
+
+    <div id="appScreen" class="hidden">
+        <h1>🏠 Вагон-городок</h1>
+        <div class="subtitle">Карта вагонов и учёт свободных мест</div>
+
+        <div id="mapScreen">
+            <div class="summary-panel">
+                <div class="search-panel">
+                    <div class="search-group">
+                        <div class="search-title">🔍 Дата выезда</div>
+                        <div class="search-input-group">
+                            <input type="date" id="searchDate">
+                            <button onclick="openSearchByDateModal()">Найти</button>
+                        </div>
+                    </div>
+                    <div class="search-group">
+                        <div class="search-title">👤 Фамилия</div>
+                        <div class="search-input-group">
+                            <input type="text" id="searchName" placeholder="Иванов..." oninput="showNameSuggestions()" onfocus="showNameSuggestions()">
+                            <button onclick="openSearchByNameModal()">Найти</button>
+                        </div>
+                        <div class="suggestions-dropdown" id="nameSuggestions"></div>
+                    </div>
+                    <div class="last-edit">Последняя правка: 11.12.2026</div>
+                </div>
+                
+                <div class="summary">
+                    <div id="summaryText"></div>
+                    <div id="upcomingInfo"></div>
+                </div>
+                
+                <div class="lower-beds-panel">
+                    <div class="lower-beds-title">🛏️ Свободные нижние</div>
+                    <div class="lower-beds-list" id="lowerBedsList"></div>
+                </div>
+            </div>
+            <div class="map-container">
+                <div class="map-grid" id="map"></div>
+            </div>
+        </div>
+
+        <div id="wagonDetail">
+            <button class="back-btn" onclick="showMap()">← Назад к карте</button>
+            <div class="wagon-detail-header">
+                <h2 id="detailTitle"></h2>
+                <div class="stats" id="detailStats"></div>
+            </div>
+            <div class="beds-grid" id="bedsGrid"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="checkinOverlay">
+        <div class="modal">
+            <h3 id="checkinTitle">Заселение</h3>
+            <label>ФИО жильца *</label>
+            <input type="text" id="inputWho" placeholder="Иванов Иван Иванович">
+            <label>Дата выезда *</label>
+            <input type="date" id="inputUntil">
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeCheckin()">Отмена</button>
+                <button class="btn-save" onclick="saveCheckIn()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="checkoutOverlay">
+        <div class="modal">
+            <h3>Выселение</h3>
+            <p id="checkoutText" style="font-size:15px; color:#3a3a3c; margin:0 0 20px 0;"></p>
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeCheckout()">Отмена</button>
+                <button class="btn-danger" onclick="confirmCheckOut()">Выселить</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="extendOverlay">
+        <div class="modal">
+            <h3>Продление вахты</h3>
+            <p id="extendText" style="font-size:15px; color:#3a3a3c; margin:0 0 16px 0;"></p>
+            <label>До какого числа? *</label>
+            <input type="date" id="extendUntil">
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeExtend()">Отмена</button>
+                <button class="btn-extend" onclick="saveExtend()">Продлить</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="searchDateOverlay">
+        <div class="modal">
+            <h3 id="searchDateModalTitle">Сотрудники с выездом</h3>
+            <div class="search-results-list" id="searchDateResultsList"></div>
+            <div class="modal-actions"><button class="btn-cancel" onclick="closeSearchDateModal()">Закрыть</button></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="searchNameOverlay">
+        <div class="modal">
+            <h3 id="searchNameModalTitle">Сотрудники по фамилии</h3>
+            <div class="search-results-list" id="searchNameResultsList"></div>
+            <div class="modal-actions"><button class="btn-cancel" onclick="closeSearchNameModal()">Закрыть</button></div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // НАСТРОЙКИ
+        // ============================================================
+        const API_URL = "https://script.google.com/macros/s/AKfycbznMBPF_48tWYmZ7imebihx2CibVKzwpoVkMyTwyd8GFi40iWICxR0IN5OMxyiXOveD/exec"; 
+        
+        // ПАРОЛЬ ДЛЯ ВХОДА
+        const CORRECT_PASSWORD = "143"; 
+        // ============================================================
+
+        let wagons = []; 
+        let currentWagonId = null;
+        let pendingCheckInIndex = null;
+        let pendingCheckOutIndex = null;
+        let pendingExtendIndex = null;
+        let isSaving = false;
+
+        // ============================================================
+        // ПРОВЕРКА ПАРОЛЯ
+        // ============================================================
+        function checkAuth() {
+            const input = document.getElementById("authPass").value;
+            if (input === CORRECT_PASSWORD) {
+                document.getElementById("authScreen").style.display = "none";
+                document.getElementById("loadingScreen").style.display = "block";
+                loadData();
+            } else {
+                document.getElementById("authError").style.display = "block";
+            }
+        }
+
+        document.getElementById("authPass").addEventListener("keypress", function(event) {
+            if (event.key === "Enter") checkAuth();
+        });
+
+        function cleanDate(val) {
+            if (!val) return "";
+            if (typeof val === "string" && val.includes("GMT")) {
+                const d = new Date(val);
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            }
+            return val;
+        }
+
+        async function loadData() {
+            try {
+                const response = await fetch(API_URL);
+                const text = await response.text();
+                if (text.trim().startsWith("<")) throw new Error("Скрипт вернул HTML. Проверьте доступ 'Все'.");
+                const flatData = JSON.parse(text);
+                if (flatData.error) throw new Error(flatData.error);
+
+                const grouped = {};
+                flatData.forEach(row => {
+                    if (!grouped[row.wagon_id]) grouped[row.wagon_id] = { id: row.wagon_id, name: row.wagon_name, type: "living", beds: [] };
+                    grouped[row.wagon_id].beds.push({
+                        number: (row.bed_index % 4) + 1, tier: row.tier, status: row.status, who: row.who, until: cleanDate(row.until)
+                    });
+                });
+
+                const nonLiving = [
+                    { id: "stolovaya", name: "Столовая", type: "non-living", r: 1, c: 10, span: 3, beds: [] },
+                    { id: "wtualet4", name: "WC", type: "non-living", r: 3, c: 9, beds: [] },
+                    { id: "sklad_prod", name: "Склад", type: "non-living", r: 3, c: 10, span: 2, beds: [] },
+                    { id: "wdush1", name: "Душ", type: "non-living", r: 5, c: 6, beds: [] },
+                    { id: "wdush2", name: "Душ 2", type: "non-living", r: 5, c: 8, beds: [] },
+                    { id: "wtualet2", name: "WC", type: "non-living", r: 7, c: 9, beds: [] },
+                    { id: "w1", name: "1 (Штаб)", type: "non-living", r: 9, c: 1, beds: [] },
+                    { id: "w2", name: "2 (Уч. класс)", type: "non-living", r: 9, c: 2, beds: [] },
+                    { id: "w2a", name: "2А (Склад)", type: "non-living", r: 9, c: 3, beds: [] }
+                ];
+
+                const positions = {
+                    w37: [1, 2], w38: [1, 3], w39: [1, 4], w40: [1, 5], w41: [1, 6], w42: [1, 7], w43: [1, 8],
+                    w28: [3, 1], w29: [3, 2], w30: [3, 3], w31: [3, 4], w32: [3, 5], w33: [3, 6], w34: [3, 7], w35: [3, 8],
+                    w17: [5, 1], w18: [5, 2], w19: [5, 3], w20: [5, 4], w21: [5, 5], w23: [5, 7], w25: [5, 9], w26: [5, 10], w27: [5, 11],
+                    w7: [7, 1], w8: [7, 2], w9: [7, 3], w10: [7, 4], w11: [7, 5], w12: [7, 6], w13: [7, 7], w14: [7, 8], w16: [7, 10],
+                    w3: [9, 4], w4: [9, 5], w5: [9, 6], w6: [9, 7], "wbely-bl": [9, 8], "wbely-dl": [9, 9]
+                };
+
+                wagons = [];
+                for (const id in grouped) {
+                    const w = grouped[id];
+                    const pos = positions[id] || [1, 1];
+                    w.r = pos[0]; w.c = pos[1];
+                    wagons.push(w);
+                }
+                wagons.push(...nonLiving);
+
+                document.getElementById("loadingScreen").classList.add("hidden");
+                document.getElementById("appScreen").classList.remove("hidden");
+                renderMap();
+            } catch (e) {
+                document.getElementById("loadingScreen").innerHTML = `<p style="color:red; font-weight:bold;">Ошибка: ${e.message}</p><p style="font-size:14px; color:#555;">Если вы открыли файл локально, браузер блокирует запросы к Google (CORS). Пожалуйста, выложите файл на хостинг.</p>`;
+            }
+        }
+
+        async function saveToServer(wagonId, bedIndex, newStatus, newWho, newUntil) {
+            const wagon = getWagonById(wagonId);
+            if (wagon) {
+                const bed = wagon.beds[bedIndex];
+                if (bed) {
+                    bed.status = newStatus;
+                    bed.who = newWho;
+                    bed.until = cleanDate(newUntil);
+                    
+                    if (!document.getElementById("mapScreen").classList.contains("hidden")) {
+                        renderMap();
+                    } else if (currentWagonId === wagonId) {
+                        renderBeds(wagon);
+                    }
+                }
+            }
+
+            isSaving = true;
+            try {
+                await fetch(API_URL, { 
+                    method: 'POST', 
+                    body: JSON.stringify({ wagon_id: wagonId, bed_index: bedIndex, status: newStatus, who: newWho, until: newUntil }) 
+                });
+            } catch (e) { 
+                alert("Ошибка! Изменения не сохранены в таблицу. Проверьте интернет.");
+                await loadData();
+            } finally {
+                isSaving = false;
+            }
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return "";
+            const parts = dateStr.split("-");
+            if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`;
+            return dateStr;
+        }
+
+        function getWagonById(id) { return wagons.find(w => w.id === id); }
+        function countFreeBeds(wagon) { return wagon.type !== "living" ? 0 : wagon.beds.filter(b => b.status === "free").length; }
+        function countBusyBeds(wagon) { return wagon.type !== "living" ? 0 : wagon.beds.filter(b => b.status === "busy").length; }
+        function bedLabel(bed) { return (bed.tier === "lower" ? "Н" : "В") + bed.number; }
+
+        function isExpiringSoon(bed) {
+            if (bed.status !== "busy" || !bed.until) return false;
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const untilDate = new Date(bed.until); untilDate.setHours(0, 0, 0, 0);
+            const diffDays = Math.ceil((untilDate - today) / (1000 * 60 * 60 * 24));
+            return diffDays >= 0 && diffDays <= 7;
+        }
+
+        function renderMap() {
+            const mapEl = document.getElementById("map");
+            mapEl.innerHTML = "";
+            let totalFree = 0, totalBusy = 0;
+            wagons.forEach(w => { totalFree += countFreeBeds(w); totalBusy += countBusyBeds(w); });
+            document.getElementById("summaryText").innerHTML = `Всего: свободно <span class="free">${totalFree}</span>, занято <span class="busy">${totalBusy}</span>`;
+            
+            renderUpcomingInfo();
+            renderLowerBedsPanel();
+
+            const sortedWagons = [...wagons].sort((a, b) => (a.r !== b.r) ? a.r - b.r : a.c - b.c);
+            sortedWagons.forEach(w => {
+                const card = document.createElement("div");
+                card.className = "wagon-card";
+                card.style.gridRow = w.r; card.style.gridColumn = w.c;
+                if (w.span) card.style.gridColumn = `span ${w.span}`;
+
+                if (w.type === "living") {
+                    const free = countFreeBeds(w); const busy = countBusyBeds(w);
+                    card.classList.add("living");
+                    if (busy <= 1) card.classList.add("free");
+                    else if (busy <= 3) card.classList.add("warning");
+                    else card.classList.add("busy");
+
+                    const busyBeds = w.beds.filter(b => b.status === "busy");
+                    const shown = busyBeds.slice(0, 4);
+                    const rest = busyBeds.length - shown.length;
+
+                    let residentsHtml = "";
+                    if (shown.length > 0) {
+                        residentsHtml = `<div class="wagon-residents">` +
+                            shown.map(b => `<div class="resident-item" title="${b.who} — до ${formatDate(b.until)}">
+                                <span class="bed-tag">${bedLabel(b)}</span> ${b.who} <span class="until">до ${formatDate(b.until)}</span>
+                            </div>`).join("") + (rest > 0 ? `<div class="more-residents">+ ещё ${rest}</div>` : "") + `</div>`;
+                    }
+
+                    card.innerHTML = `<div class="wagon-name">Вагон ${w.name}</div><div class="wagon-info">занято <span class="busy-count">${busy}</span> / ${w.beds.length}</div>${residentsHtml}`;
+                    card.onclick = () => showWagonDetail(w.id);
+                } else {
+                    card.classList.add(w.id === "stolovaya" || w.id === "sklad_prod" ? "non-living" : "new-building");
+                    card.innerHTML = `<div class="wagon-name">${w.name}</div><div class="wagon-info">${w.id === "stolovaya" || w.id === "sklad_prod" ? "объект" : "здание"}</div>`;
+                }
+                mapEl.appendChild(card);
+            });
+        }
+
+        function renderUpcomingInfo() {
+            const infoEl = document.getElementById("upcomingInfo");
+            const today = new Date(); today.setHours(0, 0, 0, 0);
+            const departureDates = {};
+            wagons.forEach(w => {
+                if (w.type !== "living") return;
+                w.beds.forEach(bed => {
+                    if (bed.status === "busy" && bed.until) {
+                        const d = new Date(bed.until); d.setHours(0, 0, 0, 0);
+                        const diffDays = Math.ceil((d - today) / (1000 * 60 * 60 * 24));
+                        if (diffDays >= 0 && diffDays <= 14) {
+                            const key = bed.until;
+                            if (!departureDates[key]) departureDates[key] = 0;
+                            departureDates[key]++;
+                        }
+                    }
+                });
+            });
+            const dates = Object.keys(departureDates).sort();
+            if (dates.length === 0) { infoEl.innerHTML = `<div class="upcoming-empty">В ближайшие 2 недели выездов нет</div>`; return; }
+            const nearestDate = dates[0];
+            const count = departureDates[nearestDate];
+            infoEl.innerHTML = `<div class="upcoming-info"><span>Ближайший выезд: <strong>${formatDate(nearestDate)}</strong></span><span class="count-badge">${count} чел.</span></div>`;
+        }
+
+        function renderLowerBedsPanel() {
+            const list = document.getElementById("lowerBedsList");
+            list.innerHTML = "";
+            const excludedIds = ["w17", "w3"];
+            const wagonsWithLowerFree = [];
+            wagons.forEach(w => {
+                if (w.type !== "living" || excludedIds.includes(w.id)) return;
+                const freeLower = w.beds.filter(b => b.tier === "lower" && b.status === "free").length;
+                if (freeLower > 0) wagonsWithLowerFree.push({ id: w.id, name: w.name, count: freeLower });
+            });
+            if (wagonsWithLowerFree.length === 0) { list.innerHTML = `<div class="lower-beds-empty">Нет свободных нижних</div>`; return; }
+            wagonsWithLowerFree.forEach(item => {
+                const badge = document.createElement("div");
+                badge.className = "lower-bed-item";
+                badge.title = `Нажмите, чтобы заселить в Вагон ${item.name}`;
+                badge.innerHTML = `<span class="wagon-number">${item.name}:</span><span class="count">${item.count}</span>`;
+                badge.onclick = () => openCheckInForWagon(item.id);
+                list.appendChild(badge);
+            });
+        }
+
+        function openCheckInForWagon(wagonId) {
+            const wagon = getWagonById(wagonId);
+            if (!wagon) return;
+            const freeLowerIndex = wagon.beds.findIndex(b => b.tier === "lower" && b.status === "free");
+            if (freeLowerIndex !== -1) { currentWagonId = wagonId; openCheckIn(freeLowerIndex); }
+            else {
+                const freeUpperIndex = wagon.beds.findIndex(b => b.tier === "upper" && b.status === "free");
+                if (freeUpperIndex !== -1) { currentWagonId = wagonId; openCheckIn(freeUpperIndex); }
+                else { alert(`В Вагоне ${wagon.name} нет свободных мест!`); }
+            }
+        }
+
+        function showNameSuggestions() {
+            const input = document.getElementById("searchName");
+            const dropdown = document.getElementById("nameSuggestions");
+            const query = input.value.trim().toLowerCase();
+            if (query.length < 2) { dropdown.classList.remove("active"); return; }
+            const matches = []; const seen = new Set();
+            wagons.forEach(w => {
+                if (w.type !== "living") return;
+                w.beds.forEach(bed => {
+                    if (bed.status === "busy" && bed.who.toLowerCase().includes(query)) {
+                        if (!seen.has(bed.who)) { seen.add(bed.who); matches.push(bed.who); }
+                    }
+                });
+            });
+            if (matches.length === 0) { dropdown.classList.remove("active"); return; }
+            dropdown.innerHTML = "";
+            matches.slice(0, 10).forEach(name => {
+                const item = document.createElement("div");
+                item.className = "suggestion-item"; item.textContent = name;
+                item.onclick = () => { input.value = name; dropdown.classList.remove("active"); openSearchByNameModal(); };
+                dropdown.appendChild(item);
+            });
+            dropdown.classList.add("active");
+        }
+
+        document.addEventListener("click", function(e) {
+            const dropdown = document.getElementById("nameSuggestions");
+            if (dropdown && !e.target.closest(".search-group")) dropdown.classList.remove("active");
+        });
+
+        function openSearchByDateModal() {
+            const searchDate = document.getElementById("searchDate").value;
+            if (!searchDate) { alert("Сначала выберите дату"); return; }
+            const listEl = document.getElementById("searchDateResultsList");
+            document.getElementById("searchDateModalTitle").textContent = `Сотрудники с выездом ${formatDate(searchDate)}`;
+            listEl.innerHTML = "";
+            const found = [];
+            wagons.forEach(w => {
+                if (w.type !== "living") return;
+                w.beds.forEach(bed => {
+                    if (bed.status === "busy" && bed.until === searchDate) found.push({ wagonId: w.id, wagonName: w.name, bedIndex: w.beds.indexOf(bed), bedLabel: bedLabel(bed), who: bed.who });
+                });
+            });
+            if (found.length === 0) listEl.innerHTML = `<div class="search-empty">Никто не выезжает</div>`;
+            else {
+                found.forEach(item => {
+                    const div = document.createElement("div"); div.className = "search-result-item";
+                    div.innerHTML = `<div><div class="search-result-name">${item.who}</div><div class="search-result-details">Вагон ${item.wagonName} · ${item.bedLabel}</div></div>`;
+                    const btn = document.createElement("button"); btn.className = "btn-search-checkout"; btn.textContent = "Выселить";
+                    btn.onclick = () => checkoutFromSearch(item.wagonId, item.bedIndex);
+                    div.appendChild(btn); listEl.appendChild(div);
+                });
+            }
+            document.getElementById("searchDateOverlay").classList.add("active");
+        }
+        function closeSearchDateModal() { document.getElementById("searchDateOverlay").classList.remove("active"); }
+
+        function openSearchByNameModal() {
+            const searchName = document.getElementById("searchName").value.trim().toLowerCase();
+            if (!searchName) { alert("Введите фамилию"); return; }
+            const listEl = document.getElementById("searchNameResultsList");
+            document.getElementById("searchNameModalTitle").textContent = `Сотрудники по запросу «${searchName}»`;
+            listEl.innerHTML = "";
+            const found = [];
+            wagons.forEach(w => {
+                if (w.type !== "living") return;
+                w.beds.forEach(bed => {
+                    if (bed.status === "busy" && bed.who.toLowerCase().includes(searchName)) found.push({ wagonId: w.id, wagonName: w.name, bedIndex: w.beds.indexOf(bed), bedLabel: bedLabel(bed), who: bed.who });
+                });
+            });
+            if (found.length === 0) listEl.innerHTML = `<div class="search-empty">Никого не найдено</div>`;
+            else {
+                found.forEach(item => {
+                    const div = document.createElement("div"); div.className = "search-result-item";
+                    div.innerHTML = `<div><div class="search-result-name">${item.who}</div><div class="search-result-details">Вагон ${item.wagonName} · ${item.bedLabel}</div></div>`;
+                    const btn = document.createElement("button"); btn.className = "btn-search-checkout"; btn.textContent = "Выселить";
+                    btn.onclick = () => checkoutFromSearch(item.wagonId, item.bedIndex);
+                    div.appendChild(btn); listEl.appendChild(div);
+                });
+            }
+            document.getElementById("searchNameOverlay").classList.add("active");
+        }
+        function closeSearchNameModal() { document.getElementById("searchNameOverlay").classList.remove("active"); }
+
+        async function checkoutFromSearch(wagonId, bedIndex) {
+            const wagon = getWagonById(wagonId); if (!wagon) return;
+            const bed = wagon.beds[bedIndex];
+            if (!bed || bed.status !== "busy") return;
+            if (!confirm(`Выселить ${bed.who}?`)) return;
+            document.getElementById("searchDateOverlay").classList.remove("active");
+            document.getElementById("searchNameOverlay").classList.remove("active");
+            await saveToServer(wagonId, wagon.beds.indexOf(bed), "free", "", "");
+        }
+
+        function showWagonDetail(wagonId) {
+            const wagon = getWagonById(wagonId);
+            if (!wagon || wagon.type !== "living") return;
+            currentWagonId = wagonId;
+            document.getElementById("mapScreen").classList.add("hidden");
+            document.getElementById("wagonDetail").style.display = "block";
+            document.getElementById("detailTitle").textContent = `Вагон ${wagon.name}`;
+            document.getElementById("detailStats").textContent = `Свободно: ${countFreeBeds(wagon)} | Занято: ${countBusyBeds(wagon)}`;
+            renderBeds(wagon);
+        }
+
+        function renderBeds(wagon) {
+            const grid = document.getElementById("bedsGrid");
+            grid.innerHTML = "";
+            wagon.beds.forEach((bed, index) => {
+                const bedDiv = document.createElement("div");
+                bedDiv.className = `bed ${bed.status}`;
+                let content = `<div class="bed-header"><div class="bed-title">${bed.tier === "lower" ? "Нижнее" : "Верхнее"} ${bed.number}</div><div class="bed-tier ${bed.tier}">${bed.tier === "lower" ? "нижн." : "верх."}</div></div>`;
+                if (bed.status === "busy") {
+                    content += `<div class="bed-status">Занято</div><div class="bed-who">${bed.who} <div style="font-size:12px;color:#8e8e93;">до ${formatDate(bed.until)}</div></div>`;
+                    if (isExpiringSoon(bed)) content += `<div class="bed-buttons"><button class="btn-extend" onclick="openExtend(${index})">Продлить вахту?</button><button class="btn-checkout" onclick="openCheckOut(${index})">Выселить</button></div>`;
+                    else content += `<div class="bed-buttons"><button class="btn-checkout" onclick="openCheckOut(${index})">Выселить</button></div>`;
+                } else {
+                    content += `<div class="bed-status">Свободно</div><div class="bed-who" style="color:#8e8e93;">—</div><div class="bed-buttons"><button onclick="openCheckIn(${index})">Заселить</button></div>`;
+                }
+                bedDiv.innerHTML = content; grid.appendChild(bedDiv);
+            });
+        }
+
+        function showMap() {
+            currentWagonId = null;
+            document.getElementById("wagonDetail").style.display = "none";
+            document.getElementById("mapScreen").classList.remove("hidden");
+            renderMap();
+        }
+
+        function openCheckIn(bedIndex) {
+            const wagon = getWagonById(currentWagonId);
+            pendingCheckInIndex = bedIndex;
+            document.getElementById("checkinTitle").textContent = `Заселение — Вагон ${wagon.name}, ${wagon.beds[bedIndex].tier === "lower" ? "Нижнее" : "Верхнее"} ${wagon.beds[bedIndex].number}`;
+            document.getElementById("inputWho").value = "";
+            const defaultDate = new Date(); defaultDate.setMonth(defaultDate.getMonth() + 1);
+            document.getElementById("inputUntil").value = `${defaultDate.getFullYear()}-${String(defaultDate.getMonth()+1).padStart(2,'0')}-${String(defaultDate.getDate()).padStart(2,'0')}`;
+            document.getElementById("checkinOverlay").classList.add("active");
+            document.getElementById("inputWho").focus();
+        }
+
+        async function saveCheckIn() {
+            const who = document.getElementById("inputWho").value.trim();
+            const until = document.getElementById("inputUntil").value;
+            if (!who) { alert("Введите ФИО"); return; }
+            if (!until) { alert("Введите дату"); return; }
+            
+            const bedIndex = pendingCheckInIndex;
+            const wagonId = currentWagonId;
+            
+            closeCheckin();
+            await saveToServer(wagonId, bedIndex, "busy", who, until);
+        }
+        function closeCheckin() { document.getElementById("checkinOverlay").classList.remove("active"); pendingCheckInIndex = null; }
+
+        function openCheckOut(bedIndex) {
+            const wagon = getWagonById(currentWagonId);
+            pendingCheckOutIndex = bedIndex;
+            document.getElementById("checkoutText").innerHTML = `Вы уверены, что хотите выселить <b>${wagon.beds[bedIndex].who}</b>?`;
+            document.getElementById("checkoutOverlay").classList.add("active");
+        }
+
+        async function confirmCheckOut() {
+            const wagon = getWagonById(currentWagonId);
+            const bed = wagon.beds[pendingCheckOutIndex];
+            const actualIndex = wagon.beds.indexOf(bed);
+            const wagonId = currentWagonId;
+            
+            closeCheckout();
+            await saveToServer(wagonId, actualIndex, "free", "", "");
+        }
+        function closeCheckout() { document.getElementById("checkoutOverlay").classList.remove("active"); pendingCheckOutIndex = null; }
+
+        function openExtend(bedIndex) {
+            const wagon = getWagonById(currentWagonId);
+            const bed = wagon.beds[bedIndex];
+            pendingExtendIndex = bedIndex;
+            document.getElementById("extendText").innerHTML = `Жилец: <b>${bed.who}</b><br>Текущая дата: <b>${formatDate(bed.until)}</b>`;
+            const cur = new Date(bed.until); cur.setMonth(cur.getMonth() + 1);
+            document.getElementById("extendUntil").value = `${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-${String(cur.getDate()).padStart(2,'0')}`;
+            document.getElementById("extendOverlay").classList.add("active");
+        }
+
+        async function saveExtend() {
+            const newUntil = document.getElementById("extendUntil").value;
+            if (!newUntil) { alert("Выберите дату"); return; }
+            
+            const wagon = getWagonById(currentWagonId);
+            const bed = wagon.beds[pendingExtendIndex];
+            const actualIndex = wagon.beds.indexOf(bed);
+            const wagonId = currentWagonId;
+            const who = bed.who;
+            
+            closeExtend();
+            await saveToServer(wagonId, actualIndex, "busy", who, newUntil);
+        }
+        function closeExtend() { document.getElementById("extendOverlay").classList.remove("active"); pendingExtendIndex = null; }
+
+        document.getElementById("checkinOverlay").addEventListener("click", function(e) { if (e.target === this) closeCheckin(); });
+        document.getElementById("checkoutOverlay").addEventListener("click", function(e) { if (e.target === this) closeCheckout(); });
+        document.getElementById("extendOverlay").addEventListener("click", function(e) { if (e.target === this) closeExtend(); });
+        document.getElementById("searchDateOverlay").addEventListener("click", function(e) { if (e.target === this) closeSearchDateModal(); });
+        document.getElementById("searchNameOverlay").addEventListener("click", function(e) { if (e.target === this) closeSearchNameModal(); });
+
+        // ============================================================
+        // АВТООБНОВЛЕНИЕ (раз в 10 секунд)
+        // ============================================================
+        setInterval(async () => {
+            if (!document.getElementById("appScreen").classList.contains("hidden")) {
+                const isModalOpen = document.querySelector('.modal-overlay.active');
+                if (isModalOpen || isSaving) return;
+
+                try {
+                    const response = await fetch(API_URL);
+                    const text = await response.text();
+                    if (text.trim().startsWith("<")) return;
+                    
+                    const flatData = JSON.parse(text);
+                    if (flatData.error) return;
+
+                    const grouped = {};
+                    flatData.forEach(row => {
+                        if (!grouped[row.wagon_id]) grouped[row.wagon_id] = { id: row.wagon_id, name: row.wagon_name, type: "living", beds: [] };
+                        grouped[row.wagon_id].beds.push({
+                            number: (row.bed_index % 4) + 1, tier: row.tier, status: row.status, who: row.who, until: cleanDate(row.until)
+                        });
+                    });
+
+                    const nonLiving = [
+                        { id: "stolovaya", name: "Столовая", type: "non-living", r: 1, c: 10, span: 3, beds: [] },
+                        { id: "wtualet4", name: "WC", type: "non-living", r: 3, c: 9, beds: [] },
+                        { id: "sklad_prod", name: "Склад", type: "non-living", r: 3, c: 10, span: 2, beds: [] },
+                        { id: "wdush1", name: "Душ", type: "non-living", r: 5, c: 6, beds: [] },
+                        { id: "wdush2", name: "Душ 2", type: "non-living", r: 5, c: 8, beds: [] },
+                        { id: "wtualet2", name: "WC", type: "non-living", r: 7, c: 9, beds: [] },
+                        { id: "w1", name: "1 (Штаб)", type: "non-living", r: 9, c: 1, beds: [] },
+                        { id: "w2", name: "2 (Уч. класс)", type: "non-living", r: 9, c: 2, beds: [] },
+                        { id: "w2a", name: "2А (Склад)", type: "non-living", r: 9, c: 3, beds: [] }
+                    ];
+
+                    const positions = {
+                        w37: [1, 2], w38: [1, 3], w39: [1, 4], w40: [1, 5], w41: [1, 6], w42: [1, 7], w43: [1, 8],
+                        w28: [3, 1], w29: [3, 2], w30: [3, 3], w31: [3, 4], w32: [3, 5], w33: [3, 6], w34: [3, 7], w35: [3, 8],
+                        w17: [5, 1], w18: [5, 2], w19: [5, 3], w20: [5, 4], w21: [5, 5], w23: [5, 7], w25: [5, 9], w26: [5, 10], w27: [5, 11],
+                        w7: [7, 1], w8: [7, 2], w9: [7, 3], w10: [7, 4], w11: [7, 5], w12: [7, 6], w13: [7, 7], w14: [7, 8], w16: [7, 10],
+                        w3: [9, 4], w4: [9, 5], w5: [9, 6], w6: [9, 7], "wbely-bl": [9, 8], "wbely-dl": [9, 9]
+                    };
+
+                    const newWagons = [];
+                    for (const id in grouped) {
+                        const w = grouped[id];
+                        const pos = positions[id] || [1, 1];
+                        w.r = pos[0]; w.c = pos[1];
+                        newWagons.push(w);
+                    }
+                    newWagons.push(...nonLiving);
+
+                    if (JSON.stringify(wagons) !== JSON.stringify(newWagons)) {
+                        wagons = newWagons;
+                        if (!document.getElementById("mapScreen").classList.contains("hidden")) {
+                            renderMap();
+                        } else if (currentWagonId) {
+                            const currentWagon = getWagonById(currentWagonId);
+                            if (currentWagon) renderBeds(currentWagon);
+                        }
+                    }
+                } catch (e) {
+                    // Тихо игнорируем ошибки фонового обновления
+                }
+            }
+        }, 10000);
+    </script>
+</body>
+</html>
